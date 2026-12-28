@@ -1,0 +1,65 @@
+namespace zmath
+
+// Neumaier summation retains small signed terms in a long triangle fan.
+priv struct Sum {
+    priv total: f64 = 0.0,
+    priv correction: f64 = 0.0,
+}
+
+priv fn Sum.push(mut s: Sum, term: f64) {
+    let next = s.total + term
+    if s.total.abs() >= term.abs() {
+        s.correction += (s.total - next) + term
+    } else {
+        s.correction += (term - next) + s.total
+    }
+    s.total = next
+}
+
+priv fn Sum.value(s: Sum) -> f64 { s.total + s.correction }
+
+/// Unit normal of an ordered, simple planar face. The final edge is implicit.
+/// Returns None for fewer than three vertices, zero computed area or non-finite data.
+pub fn polygon_normal(points: [Vec3]) -> Option<Vec3> {
+    polygon_normal_by(points) { p => p }
+}
+
+/// Read positions from mesh vertices or face indices without collecting a second array.
+/// The callback runs once per vertex when there are at least three vertices.
+pub fn polygon_normal_by<T>(points: [T], position: |T| -> Vec3 from { position }) -> Option<Vec3> {
+    if points.len() < 3 { return .None }
+    let anchor = position(points[0])
+    let first = position(points[1])
+    let ax = anchor.x.to_f64()
+    let ay = anchor.y.to_f64()
+    let az = anchor.z.to_f64()
+    let px = first.x.to_f64() - ax
+    let py = first.y.to_f64() - ay
+    let pz = first.z.to_f64() - az
+    let sx = Sum {}
+    let sy = Sum {}
+    let sz = Sum {}
+    for i in 2u64..points.len() {
+        let q = position(points[i])
+        let qx = q.x.to_f64() - ax
+        let qy = q.y.to_f64() - ay
+        let qz = q.z.to_f64() - az
+        sx.push(py * qz - pz * qy)
+        sy.push(pz * qx - px * qz)
+        sz.push(px * qy - py * qx)
+        px = qx
+        py = qy
+        pz = qz
+    }
+    // Normalize before narrowing. The area itself can be outside the f32 range.
+    let x = sx.value()
+    let y = sy.value()
+    let z = sz.value()
+    let magnitude = std.f64.sqrt(x * x + y * y + z * z)
+    if !magnitude.is_finite() || magnitude == 0.0 { return .None }
+    .Some(Vec3.new(
+        (x / magnitude).to_f32(),
+        (y / magnitude).to_f32(),
+        (z / magnitude).to_f32(),
+    ))
+}
