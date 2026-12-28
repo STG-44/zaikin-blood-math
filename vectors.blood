@@ -1,0 +1,92 @@
+namespace zmath
+
+/// A two-dimensional displacement with single-precision coordinates.
+@derive(Copy, Eq)
+pub struct Vec2 {
+    pub x: f32,
+    pub y: f32,
+}
+
+pub fn Vec2.new(x: f32, y: f32) -> Vec2 { Vec2 { x, y } }
+
+pub fn Vec2.add(v: Vec2, other: Vec2) -> Vec2 {
+    Vec2.new(v.x + other.x, v.y + other.y)
+}
+
+pub fn Vec2.sub(v: Vec2, other: Vec2) -> Vec2 {
+    Vec2.new(v.x - other.x, v.y - other.y)
+}
+
+pub fn Vec2.scale(v: Vec2, factor: f32) -> Vec2 {
+    Vec2.new(v.x * factor, v.y * factor)
+}
+
+/// Widen before multiplying so a finite f32 product fits in the accumulator.
+pub fn Vec2.dot(v: Vec2, other: Vec2) -> f64 {
+    v.x.to_f64() * other.x.to_f64() + v.y.to_f64() * other.y.to_f64()
+}
+
+pub fn Vec2.length_squared(v: Vec2) -> f64 { v.dot(v) }
+pub fn Vec2.length(v: Vec2) -> f64 { std.f64.sqrt(v.length_squared()) }
+
+/// Zero (including signed zero), NaN and infinity have no unit direction.
+pub fn Vec2.try_normalize(v: Vec2) -> Option<Vec2> {
+    let n = v.length()
+    if !n.is_finite() || n == 0.0 { return .None }
+    .Some(Vec2.new((v.x.to_f64() / n).to_f32(), (v.y.to_f64() / n).to_f32()))
+}
+
+/// A three-dimensional displacement in a right-handed coordinate system.
+@derive(Copy, Eq)
+pub struct Vec3 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+pub fn Vec3.new(x: f32, y: f32, z: f32) -> Vec3 { Vec3 { x, y, z } }
+
+pub fn Vec3.add(v: Vec3, other: Vec3) -> Vec3 {
+    Vec3.new(v.x + other.x, v.y + other.y, v.z + other.z)
+}
+
+pub fn Vec3.sub(v: Vec3, other: Vec3) -> Vec3 {
+    Vec3.new(v.x - other.x, v.y - other.y, v.z - other.z)
+}
+
+pub fn Vec3.scale(v: Vec3, factor: f32) -> Vec3 {
+    Vec3.new(v.x * factor, v.y * factor, v.z * factor)
+}
+
+pub fn Vec3.dot(v: Vec3, other: Vec3) -> f64 {
+    let xy = v.x.to_f64() * other.x.to_f64() + v.y.to_f64() * other.y.to_f64()
+    xy + v.z.to_f64() * other.z.to_f64()
+}
+
+// Round only after subtraction. In particular, equal large products cancel.
+priv fn det2(a: f32, b: f32, c: f32, d: f32) -> f32 {
+    (a.to_f64() * d.to_f64() - b.to_f64() * c.to_f64()).to_f32()
+}
+
+/// Right-handed cross product. The result is stored in f32.
+pub fn Vec3.cross(v: Vec3, other: Vec3) -> Vec3 {
+    Vec3.new(
+        det2(v.y, v.z, other.y, other.z),
+        det2(v.z, v.x, other.z, other.x),
+        det2(v.x, v.y, other.x, other.y),
+    )
+}
+
+pub fn Vec3.length_squared(v: Vec3) -> f64 { v.dot(v) }
+pub fn Vec3.length(v: Vec3) -> f64 { std.f64.sqrt(v.length_squared()) }
+
+/// Normalize using the full f64 norm, with no epsilon cutoff for tiny vectors.
+pub fn Vec3.try_normalize(v: Vec3) -> Option<Vec3> {
+    let n = v.length()
+    if !n.is_finite() || n == 0.0 { return .None }
+    .Some(Vec3.new(
+        (v.x.to_f64() / n).to_f32(),
+        (v.y.to_f64() / n).to_f32(),
+        (v.z.to_f64() / n).to_f32(),
+    ))
+}

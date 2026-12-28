@@ -1,0 +1,9 @@
+/.blood/
+/build/
+/out/
+/target/
+*.o
+*.obj
+*.exe
+*.dSYM/
+.DS_Store
