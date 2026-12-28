@@ -1,0 +1,109 @@
+namespace zmath.tests
+
+priv fn near_unit(actual: f64, expected: f64) -> bool {
+    (actual - expected).abs() <= 1.0e-6
+}
+
+test "Vec2 arithmetic and signed dot product" {
+    let a = zmath.Vec2.new(3.0, 4.0)
+    let b = zmath.Vec2.new(-2.0, 1.0)
+    assert a.add(b) == zmath.Vec2.new(1.0, 5.0)
+    assert a.sub(b) == zmath.Vec2.new(5.0, 3.0)
+    assert a.scale(-0.5) == zmath.Vec2.new(-1.5, -2.0)
+    assert a.dot(b) == -2.0
+    assert b.dot(a) == a.dot(b)
+    assert a.length_squared() == 25.0
+    assert a.length() == 5.0
+}
+
+test "Vec3 arithmetic uses every component" {
+    let a = zmath.Vec3.new(2.0, -3.0, 6.0)
+    let b = zmath.Vec3.new(-1.0, 4.0, 2.0)
+    assert a.add(b) == zmath.Vec3.new(1.0, 1.0, 8.0)
+    assert a.sub(b) == zmath.Vec3.new(3.0, -7.0, 4.0)
+    assert b.scale(-2.0) == zmath.Vec3.new(2.0, -8.0, -4.0)
+    assert a.dot(b) == -2.0
+    assert b.dot(a) == a.dot(b)
+    assert a.length_squared() == 49.0
+    assert a.length() == 7.0
+}
+
+test "cross follows the right hand rule" {
+    let x = zmath.Vec3.new(1.0, 0.0, 0.0)
+    let y = zmath.Vec3.new(0.0, 1.0, 0.0)
+    let z = zmath.Vec3.new(0.0, 0.0, 1.0)
+    assert x.cross(y) == z
+    assert y.cross(z) == x
+    assert z.cross(x) == y
+    assert y.cross(x) == z.scale(-1.0)
+}
+
+test "cross is perpendicular to both inputs" {
+    let a = zmath.Vec3.new(1.0, 2.0, 3.0)
+    let b = zmath.Vec3.new(4.0, -1.0, 2.0)
+    let c = a.cross(b)
+    assert c == zmath.Vec3.new(7.0, 10.0, -9.0)
+    assert a.dot(c) == 0.0 && b.dot(c) == 0.0
+    assert a.cross(a.scale(-2.0)) == zmath.Vec3.new(0.0, 0.0, 0.0)
+}
+
+test "normalization preserves direction and produces unit length" {
+    let u = zmath.Vec2.new(-3.0, 4.0).try_normalize() ?? zmath.Vec2.new(0.0, 0.0)
+    assert near_unit(u.x.to_f64(), -0.6) && near_unit(u.y.to_f64(), 0.8)
+    assert near_unit(u.length(), 1.0)
+    let v = zmath.Vec3.new(1.0, -2.0, 2.0).try_normalize() ?? zmath.Vec3.new(0.0, 0.0, 0.0)
+    assert near_unit(v.x.to_f64(), 1.0 / 3.0)
+    assert near_unit(v.y.to_f64(), -2.0 / 3.0)
+    assert near_unit(v.z.to_f64(), 2.0 / 3.0)
+    assert near_unit(v.length(), 1.0)
+}
+
+test "signed zeros have zero length and no direction" {
+    let a = zmath.Vec2.new(-0.0, 0.0)
+    let b = zmath.Vec3.new(0.0, -0.0, -0.0)
+    assert a.length() == 0.0 && b.length() == 0.0
+    assert a.try_normalize() is .None
+    assert b.try_normalize() is .None
+}
+
+test "normalization rejects non-finite coordinates" {
+    let nan = std.f32.NAN
+    let inf = std.f32.INFINITY
+    assert zmath.Vec2.new(nan, 1.0).try_normalize() is .None
+    assert zmath.Vec2.new(1.0, -inf).try_normalize() is .None
+    assert zmath.Vec3.new(inf, 1.0, 2.0).try_normalize() is .None
+    assert zmath.Vec3.new(1.0, nan, 2.0).try_normalize() is .None
+    assert zmath.Vec3.new(1.0, 2.0, -inf).try_normalize() is .None
+}
+
+test "widening preserves small differences in the dot product" {
+    let a = zmath.Vec2.new(4097.0, 4096.0)
+    let b = zmath.Vec2.new(4097.0, -4098.0)
+    assert a.dot(b) == 1.0
+    assert zmath.Vec3.new(4097.0, 4096.0, 2.0).dot(zmath.Vec3.new(4097.0, -4098.0, 3.0)) == 7.0
+}
+
+test "length can exceed f32 max without losing the direction" {
+    let m = std.f32.MAX
+    let a = zmath.Vec2.new(m, -m)
+    let b = zmath.Vec3.new(m, m, m)
+    assert a.length().is_finite() && a.length() > m.to_f64()
+    assert b.length().is_finite() && b.length() > m.to_f64()
+    let u = a.try_normalize() ?? zmath.Vec2.new(0.0, 0.0)
+    let v = b.try_normalize() ?? zmath.Vec3.new(0.0, 0.0, 0.0)
+    assert near_unit(u.length(), 1.0) && u.x > 0.0 && u.y < 0.0
+    assert near_unit(v.length(), 1.0) && v.x == v.y && v.y == v.z && v.z > 0.0
+    assert b.cross(b) == zmath.Vec3.new(0.0, 0.0, 0.0)
+}
+
+test "smallest positive f32 retains a nonzero squared length" {
+    let tiny = std.f32.from_bits(1u32)
+    let a = zmath.Vec2.new(tiny, 0.0)
+    let b = zmath.Vec3.new(0.0, -tiny, 0.0)
+    assert a.length_squared() > 0.0 && b.length_squared() > 0.0
+    assert a.length() == tiny.to_f64() && b.length() == tiny.to_f64()
+    let u = a.try_normalize() ?? zmath.Vec2.new(0.0, 0.0)
+    let v = b.try_normalize() ?? zmath.Vec3.new(0.0, 0.0, 0.0)
+    assert u == zmath.Vec2.new(1.0, 0.0)
+    assert v == zmath.Vec3.new(0.0, -1.0, 0.0)
+}
