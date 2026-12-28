@@ -13,7 +13,42 @@ The implementation still rounds when adding in `f64`, so it does not guarantee e
 Blood already ships a [math package](https://github.com/anomalyco/blood/tree/v0.0.25/pkg/math).
 ZAIKIN explores a different precision policy with a smaller API and no dependency beyond the standard library.
 
-## Example
+## Mesh normals
+
+Use `polygon_normal(points)` on a slice of `zmath.Vec3`. For a model with a shared vertex buffer use
+`polygon_normal_by(face) { i => mesh[i] }`. The callback reads one position per face index.
+Validate each index **before** calling this function. A loader can also adapt its own vertex format
+with `polygon_normal_by(vertices) { p => zmath.Vec3.new(p.x, p.y, p.z) }`.
+
+```blood
+namespace zmath.example
+
+test "the first three vertices are collinear" {
+    let mesh: [zmath.Vec3; 4] = [
+        zmath.Vec3.new(0.0, 0.0, 0.0), zmath.Vec3.new(1.0, 0.0, 0.0),
+        zmath.Vec3.new(0.0, 1.0, 0.0), zmath.Vec3.new(2.0, 0.0, 0.0),
+    ]
+    let face: [u64; 4] = [0, 1, 3, 2]
+    let n = zmath.polygon_normal_by(face) { i => mesh[i] }
+    assert (n ?? mesh[0]) == zmath.Vec3.new(0.0, 0.0, 1.0)
+}
+```
+
+Provide one ordered, simple, planar loop. The closing edge is implicit. A repeated closing vertex is fine.
+The algorithm sums signed triangle area vectors in a fan about the first vertex, using compensated
+`f64` sums and a single normalization. Reversing winding flips the direction. It uses constant extra
+space and a single pass. Fewer than three points, zero computed area and non-finite coordinates return `.None`.
+
+This routine does not test planarity, repair self-intersections, handle holes or triangulate a face.
+It cannot restore detail already lost when coordinates were stored as `f32`. Nearly degenerate inputs can
+still suffer cancellation. Use an exact geometric predicate if your application requires one.
+
+The [face tests](faces_tests.blood) cover two cases discussed in the Blood tracker:
+[thin triangle orientation](https://github.com/anomalyco/blood/issues/10051)
+and [collinear starting vertices](https://github.com/anomalyco/blood/issues/10358).
+These are independent tests of this package. They do not modify the upstream implementation.
+
+## Vector example
 
 This is also a test you can put in a sibling `*_tests.blood` file.
 
